@@ -1,0 +1,15 @@
+{
+  "originHash" : "6da4f9aac89e7f6999a3b4bcc878f520a812cb16d52f0b6cdecf149d84425b7b",
+  "pins" : [
+    {
+      "identity" : "swiftuiphpicker",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/edonv/SwiftUIPHPicker.git",
+      "state" : {
+        "revision" : "f91179f7318805da94e096b87cc938d58aa30383",
+        "version" : "0.3.1"
+      }
+    }
+  ],
+  "version" : 3
+}

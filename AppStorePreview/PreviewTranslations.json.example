@@ -1,0 +1,11 @@
+{
+  "example.key.01": {
+    "en": "Example Marketing Text in English",
+    "zh-Hans": "中文示例营销文案",
+    "ja": "日本語のマーケティングテキスト例"
+  },
+  "example.key.02": {
+    "en": "Another line of text",
+    "zh-Hans": "另一行文本"
+  }
+}
