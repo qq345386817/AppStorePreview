@@ -6,8 +6,6 @@
 Bezels/
 Source\ Images/
 *.dmg
-AppStorePreview/PreviewConfig.json
-AppStorePreview/PreviewTranslations.json
 .env.sh
 
 ## User settings
