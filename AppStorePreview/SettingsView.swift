@@ -10,105 +10,76 @@ import SwiftUI
 struct SettingsView: View {
     @State private var showingCopyAlert = false
     @State private var alertMessage = ""
-    
+
     var appPath: String {
         Bundle.main.executablePath ?? "/Applications/AppStorePreview.app/Contents/MacOS/AppStorePreview"
     }
-    
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 30) {
-            Text("Terminal Integration (CLI)")
+        VStack(alignment: .leading, spacing: 22) {
+            Text("CLI Integration")
                 .font(.largeTitle)
                 .bold()
-            
-            Text("AppStorePreview includes a powerful Command Line Interface (CLI) called **asp**. You can install it to your terminal for automated workflows.")
-                .font(.body)
+
+            Text("AppStorePreview can run as a visual app or as the asp command-line tool. The CLI and app now share the same rendering pipeline.")
                 .foregroundColor(.secondary)
-            
+
             Divider()
-            
-            VStack(alignment: .leading, spacing: 15) {
-                Label("Method 1: Global Installation (Recommended)", systemImage: "globe")
-                    .font(.headline)
-                
-                Text("Installs to `/usr/local/bin`. Requires administrator privileges.")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                
-                HStack {
-                    CodeBlockView(code: "sudo ln -f -s \"\(appPath)\" /usr/local/bin/asp")
-                    Button(action: {
-                        copyToClipboard("sudo ln -f -s \"\(appPath)\" /usr/local/bin/asp")
-                    }) {
-                        Label("Copy", systemImage: "doc.on.doc")
-                    }
+
+            GroupBox("Install asp") {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Global")
+                    CodeRow(code: "sudo ln -f -s \"\(appPath)\" /usr/local/bin/asp")
+                    Text("User")
+                    CodeRow(code: "mkdir -p ~/bin && ln -f -s \"\(appPath)\" ~/bin/asp && echo 'export PATH=\"$HOME/bin:$PATH\"' >> ~/.zshrc")
                 }
             }
-            
-            VStack(alignment: .leading, spacing: 15) {
-                Label("Method 2: User Installation (No Admin)", systemImage: "person")
-                    .font(.headline)
-                
-                Text("Installs to `~/bin` and adds to your `.zshrc` profile.")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                
-                HStack {
-                    CodeBlockView(code: "mkdir -p ~/bin && ln -f -s \"\(appPath)\" ~/bin/asp && echo 'export PATH=\"$HOME/bin:$PATH\"' >> ~/.zshrc")
-                    Button(action: {
-                        copyToClipboard("mkdir -p ~/bin && ln -f -s \"\(appPath)\" ~/bin/asp && echo 'export PATH=\"$HOME/bin:$PATH\"' >> ~/.zshrc")
-                    }) {
-                        Label("Copy", systemImage: "doc.on.doc")
-                    }
+
+            GroupBox("CLI usage") {
+                VStack(alignment: .leading, spacing: 12) {
+                    CodeRow(code: "asp --input screen.png --output result.png --text \"New Feature\\nCheck it out\" --bezel 16pm --bg \"#1A2B3C\"")
+                    CodeRow(code: "asp --config PreviewBatchConfig.example.json")
                 }
             }
-            
+
             Spacer()
-            
-            HelpSectionView()
+
+            HStack {
+                Button("Copy install command") {
+                    copyToClipboard("sudo ln -f -s \"\(appPath)\" /usr/local/bin/asp")
+                }
+                Button("Copy help command") {
+                    copyToClipboard("asp --help")
+                }
+            }
         }
         .padding(40)
-        .frame(maxWidth: 800)
+        .frame(maxWidth: 860)
         .alert(alertMessage, isPresented: $showingCopyAlert) {
             Button("OK", role: .cancel) { }
         }
     }
-    
+
     func copyToClipboard(_ text: String) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
-        alertMessage = "Command copied to clipboard! Paste it into your terminal to finish installation."
+        alertMessage = "Copied to clipboard."
         showingCopyAlert = true
     }
 }
 
-struct CodeBlockView: View {
+struct CodeRow: View {
     let code: String
-    
+
     var body: some View {
         Text(code)
             .font(.system(.body, design: .monospaced))
             .padding(12)
-            .background(Color.black.opacity(0.1))
-            .cornerRadius(8)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.black.opacity(0.08))
+            .cornerRadius(8)
             .textSelection(.enabled)
-    }
-}
-
-struct HelpSectionView: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Verification")
-                .font(.headline)
-            Text("Run `asp --help` in terminal to verify the installation.")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-        }
-        .padding()
-        .background(Color.blue.opacity(0.05))
-        .cornerRadius(10)
     }
 }
 

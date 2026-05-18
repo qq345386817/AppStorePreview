@@ -1,0 +1,16 @@
+[
+  {
+    "imageName": "Source Images/en-US/1",
+    "textKey": "Preview.Title",
+    "bkColorName": "#1A1B2E",
+    "language": "en-US",
+    "bezel": "16pm"
+  },
+  {
+    "imageName": "Source Images/zh-Hans/1",
+    "textKey": "Preview.Title",
+    "bkColorName": "#111111",
+    "language": "zh-Hans",
+    "bezel": "16pm"
+  }
+]

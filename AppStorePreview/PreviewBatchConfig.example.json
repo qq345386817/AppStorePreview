@@ -1,0 +1,23 @@
+{
+  "outputDirectory": "output",
+  "defaultBezel": "16pm",
+  "defaultPlatform": "ios",
+  "items": [
+    {
+      "input": "Source Images/en-US/1.png",
+      "output": "en-US/1-preview.png",
+      "text": "New Feature\nCheck it out",
+      "background": "#1A1B2E",
+      "language": "en-US"
+    },
+    {
+      "input": "Source Images/zh-Hans/1.png",
+      "output": "zh-Hans/1-preview.png",
+      "text": "新功能\n立即体验",
+      "background": "#111111",
+      "language": "zh-Hans",
+      "destWidth": 1320,
+      "destHeight": 2868
+    }
+  ]
+}
