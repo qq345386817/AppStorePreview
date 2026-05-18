@@ -6,53 +6,47 @@
 //
 
 import SwiftUI
+import AppKit
+import SwiftUIPHPicker
 
 struct PreviewVideoCreator: View {
-    @State var showSheet: Bool = false
-    
+    @State private var showSheet: Bool = false
     @State private var alerting: Bool = false
     @State private var errorMessage: String = ""
-    
     @State private var images: [NSImage] = []
+    @State private var documents: [PreviewExportDocument] = []
+    @State private var exporting: Bool = false
+    @State private var statusMessage: String = "Choose images, then export a preview video."
+
     let generator = VideoGenerator()
-    @State private var documents: [ExportDocument] = []
-    @State var exporting: Bool = false
-    
+
     var body: some View {
-        VStack {
+        VStack(spacing: 16) {
+            HStack {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Get Preview Video").font(.title2).bold()
+                    Text(statusMessage).font(.subheadline).foregroundColor(.secondary)
+                }
+                Spacer()
+                Button("Select Images") { showSheet = true }
+                Button("Export Video") { handleExport() }
+                    .disabled(images.isEmpty)
+            }
+
             ScrollView(.horizontal) {
                 HStack {
                     ForEach(images, id: \.self) { img in
                         Image(nsImage: img)
                             .resizable()
                             .aspectRatio(contentMode: .fit)
+                            .frame(height: 500)
                     }
                 }
             }
-            .frame(height: 600)
-            
-            HStack {
-                Spacer()
-                Text("Select Images")
-                    .font(.title2)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        showSheet = true
-                    }
-                
-                Spacer()
-                
-                Text("Export Video")
-                    .font(.title2)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        handleExport()
-                    }
-                Spacer()
-            }
+            .frame(height: 560)
         }
         .padding()
-        .frame(width: 900, height: 694)
+        .frame(width: 980, height: 720)
         .modifier(PHPickerModifier(showSheet: $showSheet, pickerHandler: { result in
             didSelect(result)
         }))
@@ -61,42 +55,29 @@ struct PreviewVideoCreator: View {
             Button("OK", role: .cancel) { }
         }
     }
-    
+
     @MainActor
     private func didSelect(_ result: Result<[URL], any Error>) {
         switch result {
         case .success(let urls):
-            images = []
-            for (index, url) in urls.enumerated() {
-                if index < 0 {
-                    continue
-                }
-                if let resultImage = image(from: url) {
-//                    let fileName = url.lastPathComponent
-                    images.append(resultImage)
-                }
-            }
+            images = urls.compactMap { image(from: $0) }
+            statusMessage = "Loaded \(images.count) images."
         case .failure(let error):
-            track(error)
-            errorMessage = error.localizedDescription
-            alerting = true
+            handleError(error)
         }
     }
-    
+
     func handleExport() {
-//        toasting = true
         Task {
             do {
                 try await generator.getVideo(from: images) { document in
                     documents = [document]
- //                    toasting = false
-                    
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    statusMessage = "Video rendered successfully."
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                         exporting = true
                     }
                 }
             } catch {
-//                toasting = false
                 handleError(error)
             }
         }
@@ -106,18 +87,17 @@ struct PreviewVideoCreator: View {
 extension PreviewVideoCreator {
     func image(from url: URL) -> NSImage? {
         if url.startAccessingSecurityScopedResource() {
+            defer { url.stopAccessingSecurityScopedResource() }
             guard let image = NSImage(contentsOf: url) else {
                 handleError(RuntimeError("Get image nil after access security."))
                 return nil
             }
-            
-            url.stopAccessingSecurityScopedResource()
             return image
         }
         handleError(RuntimeError("Start access security failed."))
         return nil
     }
-    
+
     func handleError(_ error: Error) {
         track(error)
         errorMessage = error.localizedDescription

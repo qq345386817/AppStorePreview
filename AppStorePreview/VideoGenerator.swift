@@ -9,13 +9,14 @@ import Foundation
 import CoreImage
 import AVFoundation
 import SwiftUI
+import AppKit
 
 class VideoGenerator {
     static let defaultSize = CGSize(width: 720, height: 480)
     // settings.size 必须提前设置
     var settings = RenderSettings(size: VideoGenerator.defaultSize, avCodecKey: .h264)
     
-    func getVideo(from images: [UIImage], completion: @escaping (ExportDocument) -> ()) async throws {
+    func getVideo(from images: [NSImage], completion: @escaping (PreviewExportDocument) -> ()) async throws {
         if images.isEmpty {
             throw RuntimeError("No images to process.")
         }
@@ -35,10 +36,9 @@ class VideoGenerator {
         imageAnimator.images = cgImgs
         
         let outputURL = settings.outputURL
-        // 这里需要在 异步线程 执行
         imageAnimator.render() {
             track("yes")
-            let result = ExportDocument(documentUrl: outputURL, previewImage: images.first, fileName: "AppStorePreview.mp4")
+            let result = PreviewExportDocument(image: images.first ?? NSImage(), fileName: "AppStorePreview.mp4")
             completion(result)
         }
         track(outputURL)

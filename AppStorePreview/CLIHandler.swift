@@ -13,8 +13,6 @@ class CLIHandler {
     @MainActor
     static func run() {
         let args = CommandLine.arguments
-        
-        // Simple argument parser
         var params: [String: String] = [:]
         var i = 1
         while i < args.count {
@@ -30,99 +28,191 @@ class CLIHandler {
                 i += 1
             }
         }
-        
+
         if let configPath = params["--config"] {
-            runBatch(configPath: configPath, params: params)
+            runBatch(configPath: configPath)
+        } else if let manifestPath = params["--manifest"] {
+            runManifest(manifestPath: manifestPath)
         } else if let input = params["--input"], let output = params["--output"] {
             runSingle(input: input, output: output, params: params)
         } else {
             printUsage()
         }
     }
-    
+
     static func printUsage() {
         print("""
-        AppStorePreview CLI (asp) - Generate App Store assets from the terminal.
-        
+        AppStorePreview CLI (asp)
+
         Usage:
           asp --input <path> --output <path> --text <text> [options]
-          
-          Batch (using config):
           asp --config <path>
-        
+          asp --manifest <path>
+
         Options:
-          --input <path>      Path to the source screenshot (PNG).
-          --output <path>     Path where the rendered preview will be saved.
-          --text <string>     Marketing text to display (supports \\n for new lines).
-          --bezel <type>      Device bezel: 14, 15pm, 16pm (default), iPadL, iPadP.
-          --bg <color>        Background color: Hex (#RRGGBB) or named asset.
-          --help, -h          Show this help message.
-        
-        Example:
-          asp --input screen.png --output result.png --text "New Feature\\nCheck it out" --bezel 16pm --bg "#1A2B3C"
+          --input <path>      Source screenshot PNG.
+          --output <path>     Output PNG path.
+          --text <string>     Marketing text, supports \n.
+          --bezel <type>      14, 15pm, 16pm, iPadL, iPadP, mac.
+          --bg <color>        Hex color or asset color name.
+          --platform <type>   ios or macos.
+          --config <path>     Batch JSON config.
+          --manifest <path>   JSON array of batch configs to run in one pass.
+          --help, -h          Show help.
         """)
     }
-    
+
     @MainActor
     static func runSingle(input: String, output: String, params: [String: String]) {
         let inputURL = URL(fileURLWithPath: input)
         let outputURL = URL(fileURLWithPath: output)
-        
-        guard let nsImage = NSImage(contentsOf: inputURL) else {
-            print("Error: Could not load input image at \(input)")
+        let text = params["--text"] ?? ""
+        let bezelType = BezelType(cliValue: params["--bezel"] ?? "16pm") ?? .pm16
+        let backgroundColor = Color.cliColor(params["--bg"] ?? "#000000")
+        let platform = PreviewPlatform(cliValue: params["--platform"])
+        render(inputURL: inputURL, outputURL: outputURL, text: text, bezelType: bezelType, backgroundColor: backgroundColor, platform: platform)
+    }
+
+    @MainActor
+    static func runBatch(configPath: String) {
+        guard let context = loadBatchContext(configPath: configPath) else { return }
+        renderBatch(context.config, baseDir: context.baseDir)
+    }
+
+    @MainActor
+    static func runManifest(manifestPath: String) {
+        let manifestURL = URL(fileURLWithPath: manifestPath).standardizedFileURL
+        let accessed = manifestURL.startAccessingSecurityScopedResource()
+        defer {
+            if accessed {
+                manifestURL.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        let data: Data
+        do {
+            data = try Data(contentsOf: manifestURL)
+        } catch {
+            print("Error: Could not read manifest at \(manifestPath): \(error.localizedDescription)")
             return
         }
-        
-        let text = params["--text"] ?? ""
-        let bezelStr = params["--bezel"] ?? "16pm"
-        let bgStr = params["--bg"] ?? "#000000"
-        
-        let bezelType: BezelType
-        switch bezelStr {
-        case "14": bezelType = .i14
-        case "15pm": bezelType = .pm15
-        case "16pm": bezelType = .pm16
-        case "iPadL": bezelType = .iPadL
-        case "iPadP": bezelType = .iPadP
-        default:
-            print("Warning: Unknown bezel type \(bezelStr), defaulting to 16pm")
-            bezelType = .pm16
+
+        let manifest: PreviewBatchManifest
+        do {
+            manifest = try JSONDecoder().decode(PreviewBatchManifest.self, from: data)
+        } catch {
+            print("Error: Invalid manifest format: \(error.localizedDescription)")
+            return
         }
-        
-        let backgroundColor: Color
-        if bgStr.hasPrefix("#") {
-            backgroundColor = Color(hex: bgStr)
-        } else {
-            backgroundColor = Color(bgStr) // Try asset color
-        }
-        
-        let engine = PreviewEngine()
-        let previewInput = PreviewInput(
-            image: nsImage,
-            text: text,
-            backgroundColor: backgroundColor,
-            bezelType: bezelType
-        )
-        
-        print("Rendering \(input) -> \(output)...")
-        if let result = engine.render(input: previewInput) {
-            let nsColor = NSColor(backgroundColor)
-            if let data = PreviewEngine.pngData(from: result, backgroundColor: nsColor) {
-                do {
-                    try data.write(to: outputURL)
-                    print("Successfully saved to \(output)")
-                } catch {
-                    print("Error: Failed to write to \(output): \(error)")
-                }
-            }
-        } else {
-            print("Error: Rendering failed")
+
+        let baseDir = manifestURL.deletingLastPathComponent()
+        for configPath in manifest.configs {
+            let resolvedURL = URL(fileURLWithPath: configPath, relativeTo: baseDir).standardizedFileURL
+            print("Running batch config: \(resolvedURL.path)")
+            guard let context = loadBatchContext(configURL: resolvedURL) else { continue }
+            renderBatch(context.config, baseDir: context.baseDir)
         }
     }
-    
+
+    private static func loadBatchContext(configPath: String) -> (config: PreviewBatchConfig, baseDir: URL)? {
+        let configURL = URL(fileURLWithPath: configPath).standardizedFileURL
+        return loadBatchContext(configURL: configURL)
+    }
+
+    private static func loadBatchContext(configURL: URL) -> (config: PreviewBatchConfig, baseDir: URL)? {
+        let accessed = configURL.startAccessingSecurityScopedResource()
+        defer {
+            if accessed {
+                configURL.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        let data: Data
+        do {
+            data = try Data(contentsOf: configURL)
+        } catch {
+            print("Error: Could not read config at \(configURL.path): \(error.localizedDescription)")
+            return nil
+        }
+        guard let config = try? JSONDecoder().decode(PreviewBatchConfig.self, from: data) else {
+            print("Error: Invalid config format at \(configURL.path)")
+            return nil
+        }
+
+        return (config, configURL.deletingLastPathComponent())
+    }
+
     @MainActor
-    static func runBatch(configPath: String, params: [String: String]) {
-        print("Batch processing not yet fully implemented in CLI handler. Use single mode for now.")
-        // This will be expanded if needed or if user provides more batch logic
+    private static func renderBatch(_ config: PreviewBatchConfig, baseDir: URL) {
+        let baseOutput = config.outputDirectory.map { URL(fileURLWithPath: $0, relativeTo: baseDir).standardizedFileURL }
+        let defaultBezel = BezelType(cliValue: config.defaultBezel ?? "16pm") ?? .pm16
+
+        for item in config.items {
+            let inputURL = URL(fileURLWithPath: item.input, relativeTo: baseDir).standardizedFileURL
+            let outputURL: URL
+            if let output = item.output, !output.isEmpty {
+                outputURL = URL(fileURLWithPath: output, relativeTo: baseDir).standardizedFileURL
+            } else if let baseOutput {
+                outputURL = baseOutput.appendingPathComponent(inputURL.deletingPathExtension().lastPathComponent + ".png")
+            } else {
+                outputURL = inputURL.deletingLastPathComponent().appendingPathComponent(inputURL.deletingPathExtension().lastPathComponent + "-preview.png")
+            }
+
+            let bezelType = BezelType(cliValue: item.bezel ?? config.defaultBezel ?? "16pm") ?? defaultBezel
+            let backgroundColor = Color.cliColor(item.background ?? "#000000")
+            let platform = PreviewPlatform(cliValue: item.platform ?? config.defaultPlatform)
+            let destSize: CGSize?
+            if let destWidth = item.destWidth, let destHeight = item.destHeight {
+                destSize = CGSize(width: destWidth, height: destHeight)
+            } else {
+                destSize = nil
+            }
+            render(inputURL: inputURL, outputURL: outputURL, text: item.text ?? "", bezelType: bezelType, backgroundColor: backgroundColor, platform: platform, destSize: destSize)
+        }
+    }
+
+    @MainActor
+    private static func render(inputURL: URL, outputURL: URL, text: String, bezelType: BezelType, backgroundColor: Color, platform: PreviewPlatform, destSize explicitDestSize: CGSize? = nil) {
+        let resolvedInputURL = inputURL.standardizedFileURL
+        let accessed = resolvedInputURL.startAccessingSecurityScopedResource()
+        defer {
+            if accessed {
+                resolvedInputURL.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        guard let nsImage = NSImage(contentsOf: resolvedInputURL) else {
+            print("Error: Could not load input image at \(resolvedInputURL.path)")
+            return
+        }
+
+        let engine = PreviewEngine()
+        let defaultDestSize: CGSize
+        if platform == .macos {
+            defaultDestSize = CGSize(width: 2880, height: 1800)
+        } else if bezelType == .iPadP || bezelType == .iPadL {
+            defaultDestSize = CGSize(width: 2048, height: 2732)
+        } else {
+            defaultDestSize = CGSize(width: 1320, height: 2868)
+        }
+        let previewInput = PreviewInput(image: nsImage, text: text, backgroundColor: backgroundColor, bezelType: bezelType, platform: platform, destSize: explicitDestSize ?? defaultDestSize)
+        print("Rendering \(resolvedInputURL.lastPathComponent) -> \(outputURL.path)...")
+        guard let result = engine.render(input: previewInput) else {
+            print("Error: Rendering failed for \(resolvedInputURL.path)")
+            return
+        }
+
+        guard let data = PreviewEngine.pngData(from: result, backgroundColor: NSColor(backgroundColor)) else {
+            print("Error: Failed to encode PNG for \(resolvedInputURL.path)")
+            return
+        }
+
+        do {
+            try FileManager.default.createDirectory(at: outputURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: outputURL)
+            print("Saved to \(outputURL.path)")
+        } catch {
+            print("Error: Failed to write \(outputURL.path): \(error)")
+        }
     }
 }

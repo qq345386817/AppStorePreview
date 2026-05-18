@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 
 struct ExporterModifier: ViewModifier {
     @Binding var exporting: Bool
-    @Binding var documents: [ExportDocument]
+    @Binding var documents: [PreviewExportDocument]
     @Binding var contentType: UTType
     
     func body(content: Content) -> some View {

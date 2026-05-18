@@ -23,7 +23,7 @@ class BundleResourceProvider: ResourceProvider {
     }
     
     func loadColor(name: String) -> Color? {
-        return Color(name)
+        return Color.cliColor(name)
     }
     
     func localizedString(_ key: String, language: String) -> String {
@@ -44,18 +44,14 @@ class FileSystemResourceProvider: ResourceProvider {
     }
     
     func loadColor(name: String) -> Color? {
-        // In CLI, "name" might be a color name or a hex code
         if name.hasPrefix("#") {
             return Color(hex: name)
         }
-        // Fallback or mapping for named colors if assets not available
-        return nil
+        return Color.cliColor(name)
     }
     
     func localizedString(_ key: String, language: String) -> String {
-        // Simplified localization for CLI if .strings files are accessible
-        // For now, return the key or search in potential paths
-        return key
+        return String.localized(key, language: language)
     }
 }
 
